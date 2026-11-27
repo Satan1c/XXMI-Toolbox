@@ -3,12 +3,21 @@ import re
 import shutil
 import tempfile
 import zipfile
+from pathlib import PurePosixPath
+
+import bpy
 
 from ..common.addon import ADDON_DIR, IS_EXTENSION
 from ..common.log import log
 from ..common.utils import ToolError
 from .releases import Release, download
-from .version import asset_name, parse_version
+from .version import (
+	PREVIEW_VERSION_FILE,
+	Version,
+	asset_name,
+	package_version,
+	parse_version,
+)
 
 _NEW = ADDON_DIR + ".new"
 _OLD = ADDON_DIR + ".old"
@@ -24,55 +33,102 @@ def is_development_copy() -> bool:
 
 def remove_leftovers() -> None:
 	"""A folder an earlier update could not delete, e.g. while Windows still held a file in it."""
-	for folder in (_UNPACK, _NEW, _OLD):
+	for folder in (_UNPACK, _NEW):
 		shutil.rmtree(folder, ignore_errors=True)
+	# Keep the old copy if the swap could not put an installation back in place.
+	if os.path.isdir(ADDON_DIR):
+		shutil.rmtree(_OLD, ignore_errors=True)
 
 
-def _unpack(path: str, release: Release) -> None:
+def _validate_preview(manifest: str, archive: zipfile.ZipFile, inner: str) -> None:
+	if f"{inner}updater/preview.py" not in archive.namelist():
+		raise ToolError("This build predates preview rollback. Choose a newer preview ZIP")
+	if not IS_EXTENSION:
+		return
+
+	for bound, description in (("min", "at least"), ("max", "older than")):
+		match = re.search(
+			rf'^blender_version_{bound}\s*=\s*"([^"]+)"', manifest, re.MULTILINE
+		)
+		if match is None:
+			continue
+		version = parse_version(match.group(1))
+		if version is None:
+			raise ToolError("The preview ZIP has an invalid Blender version")
+		if (bound == "min") == (bpy.app.version < version):
+			raise ToolError(f"This preview requires Blender {description} {match.group(1)}")
+
+
+def _unpack(path: str, release: Release | None = None) -> Version:
 	# The extension zip holds the add-on's files, the legacy one its folder.
-	inner = "" if IS_EXTENSION else "xxmi_toolbox"
+	inner = "" if IS_EXTENSION else "xxmi_toolbox/"
+	name = os.path.basename(path)
 	with zipfile.ZipFile(path) as archive:
 		try:
-			manifest = archive.read(f"{inner}/blender_manifest.toml".lstrip("/"))
+			manifest = archive.read(f"{inner}blender_manifest.toml").decode("utf-8")
+			archive.getinfo(f"{inner}__init__.py")
 		except KeyError as e:
-			raise ToolError(
-				f"{asset_name(release.version)} is not an XXMI Toolbox build"
-			) from e
-		match = re.search(
-			r'^version\s*=\s*"([^"]+)"', manifest.decode("utf-8"), re.MULTILINE
-		)
-		if match is None or parse_version(match.group(1)) != release.version:
-			raise ToolError(
-				f"{asset_name(release.version)} does not hold {release.tag}"
-			)
+			build = "extension" if IS_EXTENSION else "legacy add-on"
+			raise ToolError(f"Choose an XXMI Toolbox {build} ZIP") from e
+
+		try:
+			preview = archive.read(f"{inner}{PREVIEW_VERSION_FILE}").decode("utf-8")
+		except KeyError:
+			preview = ""
+		version = package_version(manifest, preview)
+		if version is None or not re.search(
+			r'^id\s*=\s*"xxmi_toolbox"\s*$', manifest, re.MULTILINE
+		):
+			raise ToolError(f"{name} does not have a valid XXMI Toolbox manifest")
+		if release is not None and version != release.version:
+			raise ToolError(f"{name} does not hold {release.tag}")
+		if release is None or len(version) == 4:
+			_validate_preview(manifest, archive, inner)
+
+		for member in archive.namelist():
+			entry = PurePosixPath(member)
+			if (
+				entry.is_absolute()
+				or ".." in entry.parts
+				or "\\" in member
+				or ":" in member
+				or ".git" in (part.lower() for part in entry.parts)
+			):
+				raise ToolError(f"{name} contains an invalid archive path")
+
 		remove_leftovers()
 		archive.extractall(_UNPACK)
-	os.replace(os.path.join(_UNPACK, inner) if inner else _UNPACK, _NEW)
+	os.replace(os.path.join(_UNPACK, inner.rstrip("/")) if inner else _UNPACK, _NEW)
 	shutil.rmtree(_UNPACK, ignore_errors=True)
+	return version
 
 
-def _swap() -> None:
+def _swap(*, backup: str | None = None, replacement: str = _NEW) -> None:
 	# Renames first, so a folder that can't be moved (a file still open on Windows) leaves the add-on as it was.
-	shutil.rmtree(_OLD, ignore_errors=True)
+	previous = backup or _OLD
+	if backup is None:
+		shutil.rmtree(_OLD, ignore_errors=True)
 	try:
-		os.replace(ADDON_DIR, _OLD)
+		os.replace(ADDON_DIR, previous)
 	except OSError as e:
 		shutil.rmtree(_NEW, ignore_errors=True)
 		raise ToolError(f"Could not replace the add-on folder: {e}") from e
 	try:
 		for name in _KEPT:
-			kept = os.path.join(_OLD, name)
-			if os.path.isdir(kept) and not os.path.exists(os.path.join(_NEW, name)):
-				shutil.copytree(kept, os.path.join(_NEW, name))
-		os.replace(_NEW, ADDON_DIR)
+			kept = os.path.join(previous, name)
+			destination = os.path.join(replacement, name)
+			if os.path.isdir(kept) and not os.path.exists(destination):
+				shutil.copytree(kept, destination)
+		os.replace(replacement, ADDON_DIR)
 	except OSError as e:
 		shutil.rmtree(_NEW, ignore_errors=True)
-		os.replace(_OLD, ADDON_DIR)
+		os.replace(previous, ADDON_DIR)
 		raise ToolError(f"Could not replace the add-on folder: {e}") from e
-	shutil.rmtree(_OLD, ignore_errors=True)
+	if backup is None:
+		shutil.rmtree(_OLD, ignore_errors=True)
 
 
-def install(release: Release) -> None:
+def install(release: Release, *, backup: str | None = None) -> None:
 	"""Replace the add-on's files with the release; Blender picks them up on restart."""
 	if is_development_copy():
 		raise ToolError("This is a git checkout: update it with git")
@@ -92,7 +148,7 @@ def install(release: Release) -> None:
 			_unpack(path, release)
 		except zipfile.BadZipFile as e:
 			raise ToolError(f"{asset_name(release.version)} is damaged") from e
-		_swap()
+		_swap(backup=backup)
 		log.info("installed %s into %s", release.tag, ADDON_DIR)
 	finally:
 		shutil.rmtree(folder, ignore_errors=True)

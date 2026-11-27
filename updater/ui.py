@@ -3,7 +3,7 @@ import time
 from bpy.types import Context, UILayout
 
 from ..preferences import XXMI_TOOLBOX_Preferences, preferences
-from . import install, operators, state
+from . import install, operators, preview, state
 from .notes import wrapped
 from .releases import RELEASES_PAGE
 from .version import installed_version, version_text
@@ -86,7 +86,7 @@ def draw_updater(layout: UILayout, context: Context) -> None:
 		_paragraph(
 			column,
 			context,
-			"Turn on Allow Online Access in Preferences > System",
+			"Turn on Allow Online Access in Preferences > System to check GitHub for updates",
 			"INTERNET_OFFLINE",
 		)
 	_status(column)
@@ -96,6 +96,16 @@ def draw_updater(layout: UILayout, context: Context) -> None:
 		_paragraph(column, context, "Git checkout: update it with git", "INFO")
 
 	prefs = preferences(context)
+	column.prop(prefs, "update_channel")
+	column.prop(prefs, "show_experimental")
+	if prefs.show_experimental and not state.STATE.installed:
+		column.operator(
+			operators.XXMI_TOOLBOX_OT_install_preview.bl_idname, icon="FILE_ARCHIVE"
+		)
+	if preview.has_release_backup() and not state.STATE.installed:
+		column.operator(
+			operators.XXMI_TOOLBOX_OT_restore_release.bl_idname, icon="LOOP_BACK"
+		)
 	_changes(column, context, prefs)
 	row = column.row()
 	row.prop(prefs, "auto_check_update")

@@ -1,7 +1,7 @@
 from collections.abc import Callable
 
 import bpy
-from bpy.props import BoolProperty, IntProperty
+from bpy.props import BoolProperty, EnumProperty, IntProperty
 from bpy.types import AddonPreferences, Context, UILayout
 
 from .common.addon import ADDON
@@ -9,6 +9,12 @@ from .common.log import start_logging
 
 # Extra sections drawn under the updater, added by optional parts of the add-on.
 DRAW_EXTRAS: list[Callable[[UILayout, Context], None]] = []
+
+
+def _update_channel(self, context: Context) -> None:
+	from .updater.state import set_channel
+
+	set_channel(self.update_channel)
 
 
 class XXMI_TOOLBOX_Preferences(AddonPreferences):
@@ -26,10 +32,24 @@ class XXMI_TOOLBOX_Preferences(AddonPreferences):
 		max=30,
 		description="Days between automatic update checks",
 	)  # type: ignore
+	update_channel: EnumProperty(
+		name="Update Channel",
+		items=[
+			("MAIN", "Main", "Check for stable releases"),
+			("PREVIEW", "Preview", "Check for stable and preview releases"),
+		],
+		default="MAIN",
+		update=_update_channel,
+	)  # type: ignore
 	show_changes: BoolProperty(
 		name="Changes",
 		default=True,
 		description="Show what the latest release changed",
+	)  # type: ignore
+	show_experimental: BoolProperty(
+		name="Experimental Tools",
+		default=False,
+		description="Show experimental tools and allow installing preview builds from local ZIP files",
 	)  # type: ignore
 	detailed_log: BoolProperty(
 		name="Detailed Console Log",

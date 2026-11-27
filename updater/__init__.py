@@ -9,6 +9,8 @@ from . import install, operators, state
 classes = (
 	operators.XXMI_TOOLBOX_OT_check_for_update,
 	operators.XXMI_TOOLBOX_OT_install_update,
+	operators.XXMI_TOOLBOX_OT_install_preview,
+	operators.XXMI_TOOLBOX_OT_restore_release,
 	operators.XXMI_TOOLBOX_OT_ignore_update,
 )
 
@@ -29,7 +31,11 @@ def register() -> None:
 	for cls in classes:
 		bpy.utils.register_class(cls)
 	install.remove_leftovers()
-	state.load_state()
+	try:
+		channel = preferences(bpy.context).update_channel
+	except KeyError:
+		channel = "MAIN"
+	state.load_state(channel)
 	if not bpy.app.background:
 		bpy.app.timers.register(_auto_check, first_interval=3.0)
 

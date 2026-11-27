@@ -10,7 +10,8 @@ from .version import Version, asset_name, parse_version
 
 REPOSITORY = "Satan1c/XXMI-Toolbox"
 RELEASES_PAGE = f"https://github.com/{REPOSITORY}/releases"
-_LATEST = f"https://api.github.com/repos/{REPOSITORY}/releases/latest"
+_API = f"https://api.github.com/repos/{REPOSITORY}/releases"
+_ACCEPT = "application/vnd.github+json"
 _TIMEOUT = 15
 
 
@@ -39,17 +40,13 @@ def _open(url: str, accept: str):
 	return urllib.request.urlopen(request, timeout=_TIMEOUT, context=_ssl_context())
 
 
-def latest_release() -> Release | None:
-	"""The newest published release, or None while there is none. Raises OSError."""
-	try:
-		with _open(_LATEST, "application/vnd.github+json") as response:
-			data = json.load(response)
-	except urllib.error.HTTPError as e:
-		if e.code == 404:
-			return None
-		raise
+def _release(data: dict, preview: bool = False) -> Release | None:
+	if data.get("draft") or bool(data.get("prerelease")) != preview:
+		return None
 	version = parse_version(data.get("tag_name", ""))
-	if version is None:
+	if version is None or len(version) != (4 if preview else 3):
+		return None
+	if preview and version[3] == 0:
 		return None
 	name = asset_name(version)
 	url = next(
@@ -67,6 +64,35 @@ def latest_release() -> Release | None:
 		url,
 		changes_of(data.get("body") or ""),
 	)
+
+
+def _stable_release() -> Release | None:
+	try:
+		with _open(f"{_API}/latest", _ACCEPT) as response:
+			return _release(json.load(response))
+	except urllib.error.HTTPError as e:
+		if e.code == 404:
+			return None
+		raise
+
+
+def latest_release(include_previews: bool = False) -> Release | None:
+	best = _stable_release()
+	if not include_previews:
+		return best
+
+	page = 1
+	while True:
+		with _open(f"{_API}?per_page=100&page={page}", _ACCEPT) as response:
+			for data in json.load(response):
+				release = _release(data, preview=True)
+				if release and release.download_url and (
+					best is None or release.version > best.version
+				):
+					best = release
+			if 'rel="next"' not in response.headers.get("Link", ""):
+				return best
+		page += 1
 
 
 def download(url: str, path: str) -> None:
