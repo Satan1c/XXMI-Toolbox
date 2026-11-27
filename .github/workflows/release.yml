@@ -2,7 +2,8 @@ name: Release
 
 on:
   push:
-    tags: ["v*"]
+    branches: [preview]
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
 
 permissions:
   contents: write
@@ -15,22 +16,47 @@ jobs:
       # The oldest Blender the extension supports builds and checks it.
       BLENDER: blender-4.2.9-linux-x64
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
 
-      - name: Check the tag matches the add-on version
+      - name: Set package and release versions
         run: |
-          version="${TAG#v}"
           manifest=$(sed -n 's/^version = "\(.*\)"$/\1/p' blender_manifest.toml)
           legacy=$(python3 -c 'import ast; tree = ast.parse(open("__init__.py").read()); info = next(n.value for n in tree.body if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", None) == "bl_info"); print(".".join(map(str, ast.literal_eval(info)["version"])))')
-          if [ "$version" != "$manifest" ] || [ "$version" != "$legacy" ]; then
-            echo "::error::Tag $TAG, blender_manifest.toml $manifest, bl_info $legacy: make them match"
+          if [[ ! "$manifest" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ || "$manifest" != "$legacy" ]]; then
+            echo "::error::blender_manifest.toml and bl_info must match and use a three-part version"
             exit 1
           fi
-          echo "VERSION=$version" >> "$GITHUB_ENV"
+          version="$manifest"
+          if [[ "$GITHUB_REF" == refs/heads/preview ]]; then
+            base=$(git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' --exclude 'v*.*.*.*')
+            if [[ ! "$base" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "::error::The preview base must be a stable version tag"
+              exit 1
+            fi
+            count=$(git rev-list --count "$base..$GITHUB_SHA")
+            if [[ "$count" == 0 ]]; then
+              echo "::error::The preview branch needs at least one commit after $base"
+              exit 1
+            fi
+            version="$manifest.$count"
+            printf '%s\n' "$version" > preview-version.txt
+            echo "PREVIEW_BASE=$base" >> "$GITHUB_ENV"
+          elif [[ "$TAG" != "v$manifest" ]]; then
+            echo "::error::Tag $TAG must match add-on version $manifest"
+            exit 1
+          fi
+          {
+            echo "TAG=v$version"
+            echo "VERSION=$version"
+            echo "PACKAGE_VERSION=$manifest"
+          } >> "$GITHUB_ENV"
 
       - name: Cache Blender
         id: cache
-        uses: actions/cache@v4
+        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
         with:
           path: ${{ runner.temp }}/${{ env.BLENDER }}
           key: ${{ env.BLENDER }}
@@ -48,6 +74,9 @@ jobs:
           mkdir dist
           "$RUNNER_TEMP/$BLENDER/blender" --command extension validate .
           "$RUNNER_TEMP/$BLENDER/blender" --command extension build --source-dir . --output-dir dist
+          if [[ "$VERSION" != "$PACKAGE_VERSION" ]]; then
+            mv "dist/xxmi_toolbox-$PACKAGE_VERSION.zip" "dist/xxmi_toolbox-$VERSION.zip"
+          fi
           size=$(stat -c %s "dist/xxmi_toolbox-$VERSION.zip")
           if [ "$size" -gt 1000000 ]; then
             echo "::error::The extension zip is $size bytes: something besides the add-on got packed"
@@ -64,9 +93,12 @@ jobs:
           import bpy
           bpy.ops.extensions.package_install_files(filepath='$PWD/dist/xxmi_toolbox-$VERSION.zip', repo='user_default', enable_on_install=True)
           assert hasattr(bpy.types.Scene, 'xxmi_toolbox'), 'XXMI Toolbox did not register'
+          from bl_ext.user_default.xxmi_toolbox.updater.version import installed_version, version_text
+          assert version_text(installed_version()) == '$VERSION'
           "
 
-      - name: Publish
+      - name: Publish stable release
+        if: startsWith(github.ref, 'refs/tags/')
         env:
           GH_TOKEN: ${{ github.token }}
         # Release notes: the template, with what the release was created with (or nothing, to fill in later) under
@@ -84,3 +116,29 @@ jobs:
             gh release create "$TAG" --verify-tag --notes-file "$notes"
           fi
           gh release upload "$TAG" dist/*.zip --clobber
+
+      - name: Publish preview release
+        if: github.ref == 'refs/heads/preview'
+        env:
+          GH_TOKEN: ${{ secrets.PREVIEW_RELEASE_TOKEN || github.token }}
+        run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            git fetch --no-tags origin "refs/tags/$TAG"
+            if [[ "$(git rev-parse 'FETCH_HEAD^{commit}')" != "$GITHUB_SHA" ]]; then
+              echo "::error::Preview tag $TAG already points to a different commit"
+              exit 1
+            fi
+            if [[ "$(gh release view "$TAG" --json isPrerelease,isDraft --jq '.isPrerelease and (.isDraft | not)')" != true ]]; then
+              echo "::error::$TAG is not a published prerelease"
+              exit 1
+            fi
+            exit 0
+          fi
+          notes="$RUNNER_TEMP/preview-notes.md"
+          {
+            printf '## Changes\n\n'
+            git log --format='- %s' "$PREVIEW_BASE..$GITHUB_SHA"
+            sed -e '1d' -e "s/{version}/$VERSION/g" .github/release-notes.md
+          } > "$notes"
+          gh release create "$TAG" dist/*.zip --target "$GITHUB_SHA" \
+            --prerelease --latest=false --title "XXMI Toolbox Preview $VERSION" --notes-file "$notes"

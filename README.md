@@ -103,6 +103,19 @@ The **Updater** section of the Toolbox panel, and the add-on preferences, check 
 at most once per interval, or with the button) and install it; restart Blender afterwards. A new release also shows a
 notice at the top of the Toolbox panel. On Blender 4.2+ this needs **Allow Online Access** (Preferences > System).
 
+**Update Channel** defaults to **Main**, which offers stable releases. **Preview** also checks published prereleases
+and offers the highest available version across both channels.
+
+Pushes to the `preview` branch publish prereleases tagged `v<add-on version>.<commit count>`. The count covers
+commits after the closest reachable stable version tag. Keep the workflow files in sync with `main` for automatic
+tag creation with the default GitHub Actions token. If previewing changes to the workflows themselves, GitHub
+requires a token that can modify workflows. The publish step accepts one through `PREVIEW_RELEASE_TOKEN`.
+
+To test a preview, enable **Experimental Tools** in the add-on preferences, choose **Install Preview ZIP** and restart
+Blender. Use a preview ZIP for your Blender version that includes preview rollback. The updater keeps the installation
+from before your first preview, even if you try several previews. Choose **Restore Release** in the updater and restart
+Blender to get it back. Both actions work offline.
+
 ## Troubleshooting
 
 Errors show as a short message; the system console (Window > Toggle System Console on Windows, or the terminal Blender
