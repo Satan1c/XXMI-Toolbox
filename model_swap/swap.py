@@ -119,7 +119,9 @@ def swap_uvs(
 	return missing, dumped
 
 
-def swap_colors(source: Object, target: Object) -> None:
+def swap_colors(
+	source: Object, target: Object, corner_mapping: str = "POLYINTERP_NEAREST"
+) -> None:
 	source_colors = source.data.color_attributes
 	colors = target.data.color_attributes
 	for name in [a.name for a in colors]:
@@ -132,7 +134,7 @@ def swap_colors(source: Object, target: Object) -> None:
 			colors.remove(attribute)
 	domains = {a.domain for a in source_colors}
 	if "CORNER" in domains:
-		transfer(source, target, "COLOR_CORNER", loop_mapping="POLYINTERP_NEAREST")
+		transfer(source, target, "COLOR_CORNER", loop_mapping=corner_mapping)
 	if "POINT" in domains:
 		transfer(source, target, "COLOR_VERTEX", vert_mapping="POLYINTERP_NEAREST")
 
@@ -196,6 +198,8 @@ def model_swap(
 	uv_slots: list[int] | None = None,
 	uv_modes: list[str] | None = None,
 	remap_choose: remap.Choose | None = None,
+	*,
+	color_corner_mapping: str = "POLYINTERP_NEAREST",
 ) -> list[str]:
 	messages = []
 	# UV maps a target hasn't got come from the dump, so every source piece goes into it.
@@ -224,7 +228,7 @@ def model_swap(
 							f"WARNING: {target.name} has {missing} fewer UV maps than the source"
 						)
 				if colors:
-					swap_colors(joined, target)
+					swap_colors(joined, target, color_corner_mapping)
 				if weights:
 					_swap_weights(target, joined, remapped, messages)
 			except ToolError as e:

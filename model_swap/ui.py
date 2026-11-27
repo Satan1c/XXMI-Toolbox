@@ -39,6 +39,8 @@ def draw_model_swap(layout: UILayout, context: Context) -> None:
 	row.prop(settings, "swap_uvs", toggle=True)
 	row.prop(settings, "swap_colors", toggle=True)
 	row.prop(settings, "swap_weights", text="VGs", toggle=True)
+	if settings.swap_colors:
+		layout.prop(settings, "color_corner_mapping", text="Color Mapping")
 	if settings.swap_uvs and len(settings.uv_slots):
 		column = layout.box().column(align=True)
 		column.label(text="UV maps")

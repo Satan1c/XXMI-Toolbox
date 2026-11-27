@@ -88,6 +88,23 @@ class XXMI_TOOLBOX_ModelSwapSettings(PropertyGroup):
 		default=True,
 		description="Overwrite target color attributes from the source and remove ones the source doesn't have",
 	)  # type: ignore
+	color_corner_mapping: EnumProperty(
+		name="Color Corner Mapping",
+		items=[
+			(
+				"POLYINTERP_NEAREST",
+				"Nearest Face Interpolated",
+				"Interpolate colors on the nearest source face for a smooth transfer",
+			),
+			(
+				"NEAREST_POLY",
+				"Nearest Corner of Nearest Face",
+				"Copy one corner of the nearest source face to avoid blending vertex-color mask values",
+			),
+		],
+		default="POLYINTERP_NEAREST",
+		description="How face-corner colors are mapped; per-vertex colors always use Nearest Face Interpolated",
+	)  # type: ignore
 	uv_slots: CollectionProperty(type=XXMI_TOOLBOX_UVSlot)  # type: ignore
 	swap_weights: BoolProperty(
 		name="Vertex Groups",

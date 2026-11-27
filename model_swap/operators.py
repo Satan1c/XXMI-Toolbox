@@ -113,6 +113,7 @@ class XXMI_TOOLBOX_OT_model_swap(_SwapOperator, Operator):
 					uv_modes=[item.fill for item in settings.uv_slots],
 					uvs=settings.swap_uvs,
 					colors=settings.swap_colors,
+					color_corner_mapping=settings.color_corner_mapping,
 					weights=settings.swap_weights,
 					keep_target_weights=settings.swap_weights_mode == "REMAP",
 					remap_choose=_remap_choose(context, sources),
