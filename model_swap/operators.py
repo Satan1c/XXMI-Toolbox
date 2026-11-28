@@ -70,7 +70,7 @@ class XXMI_TOOLBOX_OT_remap_vertex_groups(_SwapOperator, Operator):
 	bl_idname = "xxmi_toolbox.remap_vertex_groups"
 	bl_label = "Remap Vertex Groups"
 	bl_description = (
-		"Rename target vertex groups after the source group they overlap most, matching all source and all target meshes together. "
+		"Rename target vertex groups by matching weight patterns across all source and target meshes. "
 		"Meshes must be aligned in world space. Several groups landing on the same name get a .001 suffix: run Merge afterwards"
 	)
 

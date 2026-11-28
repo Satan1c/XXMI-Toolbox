@@ -58,10 +58,13 @@ def _overlap(
 	reference: Reference,
 	source_index: dict[str, int],
 	similarity: bool = False,
+	*,
+	weighted_similarity: bool = False,
 ) -> np.ndarray:
-	"""Matrix [target group, source group] of area-weighted weight overlap, or with similarity its cosine."""
+	"""Area-weighted overlap by target and source group, optionally normalized as cosine similarity."""
 	verts, groups, weights = read_weights(target.data)
-	weights = weights * _vertex_areas(target.data)[verts]
+	areas = _vertex_areas(target.data)
+	weights = weights * areas[verts]
 	# Vertices outside every face (dumped parts keep the whole buffer) have no area: their 0/0 cosine would be NaN.
 	keep = weights > 0.0
 	verts, groups, weights = verts[keep], groups[keep], weights[keep]
@@ -94,9 +97,8 @@ def _overlap(
 		minlength=len(target.vertex_groups) * width,
 	)
 	matrix = flat.reshape(len(target.vertex_groups), width)
-	if similarity:
+	if similarity or weighted_similarity:
 		# A weak group overlaps its strong neighbour more than its own twin; the cosine finds the twin.
-		areas = _vertex_areas(target.data)
 		target_norm = np.sqrt(
 			np.bincount(
 				groups,
@@ -111,12 +113,21 @@ def _overlap(
 				minlength=width,
 			)
 		)
-		matrix = matrix / np.maximum(np.outer(target_norm, source_norm), 1e-30)
+		cosine = matrix / np.maximum(np.outer(target_norm, source_norm), 1e-30)
+		# A small accessory shouldn't cast the same vote as the main body for a shared group.
+		if weighted_similarity:
+			cosine *= matrix.sum(axis=1, keepdims=True)
+		return cosine
 	return matrix
 
 
 def overlaps(
-	context: Context, targets: list[Object], joined: Object, similarity: bool = False
+	context: Context,
+	targets: list[Object],
+	joined: Object,
+	similarity: bool = False,
+	*,
+	weighted_similarity: bool = False,
 ) -> tuple[list[str], dict[Object, np.ndarray]]:
 	"""The source group names, and per target its [group, source group] overlap matrix."""
 	source_names = [vg.name for vg in joined.vertex_groups]
@@ -129,6 +140,7 @@ def overlaps(
 			_reference_weights(context, target, joined),
 			source_index,
 			similarity,
+			weighted_similarity=weighted_similarity,
 		)
 		for target in targets
 	}
@@ -141,11 +153,14 @@ def remap(
 	joined: Object | None = None,
 	choose: Choose | None = None,
 ) -> tuple[int, list[tuple[float, str, str]]]:
-	"""Rename every target group after the source group it overlaps most. Returns the renamed count and the least certain matches."""
+	"""Match target groups to source weight patterns and return the renamed count and least certain matches."""
 	if joined is None:
 		with joined_source(context, sources) as joined:
 			return remap(context, targets, sources, joined, choose)
-	source_names, matrices = overlaps(context, targets, joined)
+	# Custom choosers use raw overlaps for their own evidence thresholds.
+	source_names, matrices = overlaps(
+		context, targets, joined, weighted_similarity=choose is None
+	)
 
 	# Summed per name across all targets, so every piece gets the same answer for the same bone.
 	totals = {}

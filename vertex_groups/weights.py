@@ -1,9 +1,8 @@
-import bpy
 import numpy as np
 from bpy.types import Mesh, Object
 from mathutils.kdtree import KDTree
 
-from ..common.utils import call_on, positions
+from ..common.utils import positions
 
 DX11_MAX_INFLUENCES = 4
 # Vertex index, group index and weight of every assignment.
@@ -28,10 +27,16 @@ def read_weights(mesh: Mesh) -> Weights:
 	)
 
 
-def is_weighted(obj: Object) -> bool:
-	"""Whether any vertex has a weight, stopping at the first."""
+def is_weighted(obj: Object, *, surface_only: bool = False) -> bool:
+	"""Whether any vertex (on a face when requested) has a positive weight."""
+	mesh = obj.data
+	vertices = mesh.vertices
+	if surface_only:
+		loop_verts = np.empty(len(mesh.loops), dtype=np.int32)
+		mesh.loops.foreach_get("vertex_index", loop_verts)
+		vertices = (mesh.vertices[int(index)] for index in np.unique(loop_verts))
 	return any(
-		element.weight > 0.0 for vert in obj.data.vertices for element in vert.groups
+		element.weight > 0.0 for vert in vertices for element in vert.groups
 	)
 
 
@@ -80,18 +85,35 @@ def fill_missing(obj: Object) -> int:
 	return len(missing)
 
 
+def _normalize_weights(
+	obj: Object, verts: np.ndarray, groups: np.ndarray, weights: np.ndarray
+) -> None:
+	sums = np.bincount(verts, weights=weights)
+	changed = ~np.isclose(sums[verts], 1.0, rtol=0, atol=1e-7)
+	updates = {}
+	for vert, group, value in zip(
+		verts[changed], groups[changed], weights[changed] / sums[verts[changed]]
+	):
+		updates.setdefault((int(group), float(value)), []).append(int(vert))
+	for (group, value), indices in updates.items():
+		obj.vertex_groups[group].add(indices, value, "REPLACE")
+
+
 def limit_and_normalize(obj: Object, limit: int = DX11_MAX_INFLUENCES) -> None:
-	if not obj.vertex_groups:
+	# Model Swap uses explicit lists, so weight cleanup must ignore selection and paint masks.
+	verts, groups, weights = read_weights(obj.data)
+	positive = weights > 0
+	verts, groups, weights = verts[positive], groups[positive], weights[positive]
+	if not len(verts):
 		return
-	call_on(
-		obj,
-		bpy.ops.object.vertex_group_limit_total,
-		group_select_mode="ALL",
-		limit=limit,
-	)
-	call_on(
-		obj,
-		bpy.ops.object.vertex_group_normalize_all,
-		group_select_mode="ALL",
-		lock_active=False,
-	)
+
+	order = np.lexsort((groups, -weights, verts))
+	verts, groups, weights = verts[order], groups[order], weights[order]
+	counts = np.bincount(verts, minlength=len(obj.data.vertices))
+	starts = np.cumsum(counts) - counts
+	keep = np.arange(len(verts)) - starts[verts] < limit
+	for group in np.unique(groups[~keep]):
+		removed = verts[(groups == group) & ~keep].tolist()
+		obj.vertex_groups[int(group)].remove(removed)
+
+	_normalize_weights(obj, verts[keep], groups[keep], weights[keep])

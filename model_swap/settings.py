@@ -117,7 +117,7 @@ class XXMI_TOOLBOX_ModelSwapSettings(PropertyGroup):
 			(
 				"REMAP",
 				"Keep Weights",
-				"Keep the target's own weights and only rename its groups after the source groups they overlap most",
+				"Keep the target's own weights and rename its groups by matching their weight patterns to the source",
 			),
 			(
 				"TRANSFER",

@@ -206,6 +206,15 @@ def model_swap(
 	with joined_source(
 		context, sources if colors or weights or uvs else sources[:1]
 	) as joined:
+		if weights and not is_weighted(joined, surface_only=True):
+			raise ToolError("Weight transfer needs source faces with vertex weights")
+
+		# A linked duplicate can share data with a source or an object outside the swap.
+		if uvs or colors or weights:
+			for target in targets:
+				if target.data.users > 1:
+					target.data = target.data.copy()
+
 		remapped = []
 		if weights and keep_target_weights:
 			remapped = _remap_weighted(
