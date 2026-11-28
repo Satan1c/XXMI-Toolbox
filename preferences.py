@@ -36,7 +36,7 @@ class XXMI_TOOLBOX_Preferences(AddonPreferences):
 		name="Update Channel",
 		items=[
 			("MAIN", "Main", "Check for stable releases"),
-			("PREVIEW", "Preview", "Check for stable and preview releases"),
+			("PREVIEW", "Experimental", "Check for stable releases and prereleases"),
 		],
 		default="MAIN",
 		update=_update_channel,
@@ -49,7 +49,7 @@ class XXMI_TOOLBOX_Preferences(AddonPreferences):
 	show_experimental: BoolProperty(
 		name="Experimental Tools",
 		default=False,
-		description="Show experimental tools and allow installing preview builds from local ZIP files",
+		description="Show experimental toolbox panels",
 	)  # type: ignore
 	detailed_log: BoolProperty(
 		name="Detailed Console Log",
@@ -63,6 +63,7 @@ class XXMI_TOOLBOX_Preferences(AddonPreferences):
 		from .updater.ui import draw_updater
 
 		draw_updater(self.layout.box(), context)
+		self.layout.prop(self, "show_experimental")
 		self.layout.prop(self, "detailed_log")
 		for draw in DRAW_EXTRAS:
 			draw(self.layout, context)

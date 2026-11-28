@@ -62,7 +62,7 @@ def _release(data: dict, preview: bool = False) -> Release | None:
 		data["tag_name"],
 		data.get("html_url", RELEASES_PAGE),
 		url,
-		changes_of(data.get("body") or ""),
+		[] if preview else changes_of(data.get("body") or ""),
 	)
 
 
@@ -76,22 +76,29 @@ def _stable_release() -> Release | None:
 		raise
 
 
-def latest_release(include_previews: bool = False) -> Release | None:
-	best = _stable_release()
+def latest_releases(
+	include_previews: bool = False,
+) -> tuple[Release | None, Release | None]:
+	"""Return the install candidate and the latest stable release for notes."""
+	stable = _stable_release()
 	if not include_previews:
-		return best
+		return stable, stable
+
+	best = stable
 
 	page = 1
 	while True:
 		with _open(f"{_API}?per_page=100&page={page}", _ACCEPT) as response:
 			for data in json.load(response):
 				release = _release(data, preview=True)
-				if release and release.download_url and (
-					best is None or release.version > best.version
+				if (
+					release
+					and release.download_url
+					and (best is None or release.version > best.version)
 				):
 					best = release
 			if 'rel="next"' not in response.headers.get("Link", ""):
-				return best
+				return best, stable
 		page += 1
 
 

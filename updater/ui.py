@@ -26,9 +26,12 @@ def _status(layout: UILayout) -> None:
 		sub.operator(check, text="Checking...")
 		return
 	if state.update_available():
+		action = "Update Now to"
+		if len(installed_version()) == 4 and len(current.latest.version) == 3:
+			action = "Install Stable"
 		row.operator(
 			operators.XXMI_TOOLBOX_OT_install_update.bl_idname,
-			text=f"Update Now to {version_text(current.latest.version)}",
+			text=f"{action} {version_text(current.latest.version)}",
 			icon="IMPORT",
 		)
 	elif current.checked:
@@ -58,8 +61,8 @@ def _paragraph(layout: UILayout, context: Context, text: str, icon: str) -> None
 def _changes(
 	layout: UILayout, context: Context, prefs: XXMI_TOOLBOX_Preferences
 ) -> None:
-	release = state.STATE.latest
-	if release is None or not release.changes:
+	release = state.STATE.stable
+	if release is None or len(release.version) != 3 or not release.changes:
 		return
 	box = layout.box()
 	row = box.row()
@@ -97,11 +100,6 @@ def draw_updater(layout: UILayout, context: Context) -> None:
 
 	prefs = preferences(context)
 	column.prop(prefs, "update_channel")
-	column.prop(prefs, "show_experimental")
-	if prefs.show_experimental and not state.STATE.installed:
-		column.operator(
-			operators.XXMI_TOOLBOX_OT_install_preview.bl_idname, icon="FILE_ARCHIVE"
-		)
 	if preview.has_release_backup() and not state.STATE.installed:
 		column.operator(
 			operators.XXMI_TOOLBOX_OT_restore_release.bl_idname, icon="LOOP_BACK"
@@ -139,6 +137,6 @@ def draw_update_notice(layout: UILayout, context: Context) -> None:
 	row.scale_y = 1.3
 	row.operator(operators.XXMI_TOOLBOX_OT_ignore_update.bl_idname, icon="X")
 	row.operator(operators.XXMI_TOOLBOX_OT_install_update.bl_idname, icon="IMPORT")
-	column.operator(
-		"wm.url_open", text="Release Notes", icon="URL"
-	).url = current.latest.page
+	column.operator("wm.url_open", text="Release Notes", icon="URL").url = (
+		current.stable.page if current.stable else RELEASES_PAGE + "/latest"
+	)

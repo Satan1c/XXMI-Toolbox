@@ -9,7 +9,6 @@ from . import install, operators, state
 classes = (
 	operators.XXMI_TOOLBOX_OT_check_for_update,
 	operators.XXMI_TOOLBOX_OT_install_update,
-	operators.XXMI_TOOLBOX_OT_install_preview,
 	operators.XXMI_TOOLBOX_OT_restore_release,
 	operators.XXMI_TOOLBOX_OT_ignore_update,
 )

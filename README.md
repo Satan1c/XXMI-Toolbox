@@ -51,10 +51,10 @@ source meshes are used together as one.
     **Backfaces**: the main map where a mesh's inside can be seen, zeros elsewhere.
 - **Colors**: color attributes overwritten from the sources with their names, domain and type; extra ones removed.
   Weights and colors are sampled on each target as its shape keys shape it.
-- **VGs**: for weighted targets, **Keep Weights** renames each target group after the source group it overlaps most
-  (judged by the source weights on the nearest source surface, across all sources and all targets together, so every
-  piece gets the same name for the same bone); **Copy Weights** replaces their weights with the source ones. Unweighted
-  targets always get the source weights. Then: remove unused → merge → limit to 4 influences and normalize (DX11) →
+- **VGs**: for weighted targets, **Keep Weights** matches group weight patterns sampled from the nearest source surface.
+  It matches shared groups across all target meshes so every piece gets the same name for the same bone.
+  **Copy Weights** replaces the target weights with the source ones. Unweighted targets always get the source weights.
+  Then: remove unused → merge → limit to 4 influences and normalize (DX11) →
   remove unused → fill gaps → sort.
 - **Remap Vertex Groups** runs only the remap step.
 - **Copy Custom Properties** replaces the custom properties of every target with those of the source. Needs exactly one
@@ -103,18 +103,19 @@ The **Updater** section of the Toolbox panel, and the add-on preferences, check 
 at most once per interval, or with the button) and install it; restart Blender afterwards. A new release also shows a
 notice at the top of the Toolbox panel. On Blender 4.2+ this needs **Allow Online Access** (Preferences > System).
 
-**Update Channel** defaults to **Main**, which offers stable releases. **Preview** also checks published prereleases
-and offers the highest available version across both channels.
+**Update Channel** defaults to **Main**, which checks stable releases. **Experimental** also checks published
+prereleases and offers the highest available version across both channels. The updater shows notes from the
+latest stable release on either channel. To return to stable from a prerelease,
+switch to **Main**, click **Check for Update**, then **Install Stable**.
 
-Pushes to the `preview` branch publish prereleases tagged `v<add-on version>.<commit count>`. The count covers
+The updater also keeps the installation from before the first prerelease. **Restore Saved Release** restores that
+copy offline. Restart Blender after installing or restoring a build. The **Experimental Tools** toggle lives in
+Blender’s add-on preferences and controls experimental toolbox panels.
+
+Pushes to the `experimental` branch publish prereleases tagged `v<add-on version>.<commit count>`. The count covers
 commits after the closest reachable stable version tag. Keep the workflow files in sync with `main` for automatic
 tag creation with the default GitHub Actions token. If previewing changes to the workflows themselves, GitHub
 requires a token that can modify workflows. The publish step accepts one through `PREVIEW_RELEASE_TOKEN`.
-
-To test a preview, enable **Experimental Tools** in the add-on preferences, choose **Install Preview ZIP** and restart
-Blender. Use a preview ZIP for your Blender version that includes preview rollback. The updater keeps the installation
-from before your first preview, even if you try several previews. Choose **Restore Release** in the updater and restart
-Blender to get it back. Both actions work offline.
 
 ## Troubleshooting
 

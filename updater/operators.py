@@ -1,8 +1,6 @@
-from bpy.props import StringProperty
-from bpy.types import Context, Event, Operator
+from bpy.types import Context, Operator
 
 from ..common.log import report
-from ..preferences import preferences
 from . import install, preview, state
 from .version import installed_version, version_text
 
@@ -10,7 +8,7 @@ from .version import installed_version, version_text
 class XXMI_TOOLBOX_OT_check_for_update(Operator):
 	bl_idname = "xxmi_toolbox.check_for_update"
 	bl_label = "Check for Update"
-	bl_description = "Ask GitHub for the latest XXMI Toolbox release"
+	bl_description = "Check GitHub for releases on the selected update channel"
 
 	@classmethod
 	def poll(cls, context: Context) -> bool:
@@ -54,36 +52,9 @@ class XXMI_TOOLBOX_OT_install_update(Operator):
 		return {"FINISHED"}
 
 
-class XXMI_TOOLBOX_OT_install_preview(Operator):
-	bl_idname = "xxmi_toolbox.install_preview"
-	bl_label = "Install Preview ZIP"
-	bl_description = "Install a local XXMI Toolbox preview and keep the previous release for offline rollback"
-
-	filepath: StringProperty(subtype="FILE_PATH")  # type: ignore
-	filter_glob: StringProperty(default="*.zip", options={"HIDDEN"})  # type: ignore
-
-	@classmethod
-	def poll(cls, context: Context) -> bool:
-		return (
-			not install.is_development_copy()
-			and not state.STATE.installed
-			and preferences(context).show_experimental
-		)
-
-	def invoke(self, context: Context, event: Event) -> set[str]:
-		context.window_manager.fileselect_add(self)
-		return {"RUNNING_MODAL"}
-
-	def execute(self, context: Context) -> set[str]:
-		version = preview.install_preview(self.filepath)
-		state.STATE.installed = f"Preview {version_text(version)}"
-		report(self, "INFO", f"{state.STATE.installed} installed: restart Blender")
-		return {"FINISHED"}
-
-
 class XXMI_TOOLBOX_OT_restore_release(Operator):
 	bl_idname = "xxmi_toolbox.restore_release"
-	bl_label = "Restore Release"
+	bl_label = "Restore Saved Release"
 	bl_description = "Restore the local installation saved before the first preview"
 
 	@classmethod

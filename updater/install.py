@@ -13,7 +13,6 @@ from ..common.utils import ToolError
 from .releases import Release, download
 from .version import (
 	PREVIEW_VERSION_FILE,
-	Version,
 	asset_name,
 	package_version,
 	parse_version,
@@ -42,7 +41,7 @@ def remove_leftovers() -> None:
 
 def _validate_preview(manifest: str, archive: zipfile.ZipFile, inner: str) -> None:
 	if f"{inner}updater/preview.py" not in archive.namelist():
-		raise ToolError("This build predates preview rollback. Choose a newer preview ZIP")
+		raise ToolError("This prerelease does not support preview rollback")
 	if not IS_EXTENSION:
 		return
 
@@ -59,7 +58,7 @@ def _validate_preview(manifest: str, archive: zipfile.ZipFile, inner: str) -> No
 			raise ToolError(f"This preview requires Blender {description} {match.group(1)}")
 
 
-def _unpack(path: str, release: Release | None = None) -> Version:
+def _unpack(path: str, release: Release) -> None:
 	# The extension zip holds the add-on's files, the legacy one its folder.
 	inner = "" if IS_EXTENSION else "xxmi_toolbox/"
 	name = os.path.basename(path)
@@ -69,7 +68,7 @@ def _unpack(path: str, release: Release | None = None) -> Version:
 			archive.getinfo(f"{inner}__init__.py")
 		except KeyError as e:
 			build = "extension" if IS_EXTENSION else "legacy add-on"
-			raise ToolError(f"Choose an XXMI Toolbox {build} ZIP") from e
+			raise ToolError(f"{name} is not an XXMI Toolbox {build} ZIP") from e
 
 		try:
 			preview = archive.read(f"{inner}{PREVIEW_VERSION_FILE}").decode("utf-8")
@@ -80,9 +79,9 @@ def _unpack(path: str, release: Release | None = None) -> Version:
 			r'^id\s*=\s*"xxmi_toolbox"\s*$', manifest, re.MULTILINE
 		):
 			raise ToolError(f"{name} does not have a valid XXMI Toolbox manifest")
-		if release is not None and version != release.version:
+		if version != release.version:
 			raise ToolError(f"{name} does not hold {release.tag}")
-		if release is None or len(version) == 4:
+		if len(version) == 4:
 			_validate_preview(manifest, archive, inner)
 
 		for member in archive.namelist():
@@ -100,7 +99,6 @@ def _unpack(path: str, release: Release | None = None) -> Version:
 		archive.extractall(_UNPACK)
 	os.replace(os.path.join(_UNPACK, inner.rstrip("/")) if inner else _UNPACK, _NEW)
 	shutil.rmtree(_UNPACK, ignore_errors=True)
-	return version
 
 
 def _swap(*, backup: str | None = None, replacement: str = _NEW) -> None:
