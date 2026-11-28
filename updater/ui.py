@@ -9,7 +9,7 @@ from .releases import RELEASES_PAGE
 from .version import installed_version, version_text
 
 
-def _status(layout: UILayout) -> None:
+def _status(layout: UILayout, development_copy: bool) -> None:
 	current = state.STATE
 	row = layout.row(align=True)
 	row.scale_y = 1.5
@@ -24,6 +24,9 @@ def _status(layout: UILayout) -> None:
 		sub = row.row(align=True)
 		sub.enabled = False
 		sub.operator(check, text="Checking...")
+		return
+	if development_copy:
+		row.operator(check, icon="FILE_REFRESH")
 		return
 	if state.update_available():
 		action = "Update Now to"
@@ -59,7 +62,10 @@ def _paragraph(layout: UILayout, context: Context, text: str, icon: str) -> None
 
 
 def _changes(
-	layout: UILayout, context: Context, prefs: XXMI_TOOLBOX_Preferences
+	layout: UILayout,
+	context: Context,
+	prefs: XXMI_TOOLBOX_Preferences,
+	development_copy: bool,
 ) -> None:
 	release = state.STATE.stable
 	if release is None or len(release.version) != 3 or not release.changes:
@@ -67,7 +73,9 @@ def _changes(
 	box = layout.box()
 	row = box.row()
 	row.alignment = "LEFT"
-	current = " (installed)" if release.version == installed_version() else ""
+	current = ""
+	if not development_copy and release.version == installed_version():
+		current = " (installed)"
 	row.prop(
 		prefs,
 		"show_changes",
@@ -85,6 +93,7 @@ def _changes(
 
 def draw_updater(layout: UILayout, context: Context) -> None:
 	column = layout.column()
+	development_copy = install.is_development_copy()
 	if not state.online_access():
 		_paragraph(
 			column,
@@ -92,19 +101,23 @@ def draw_updater(layout: UILayout, context: Context) -> None:
 			"Turn on Allow Online Access in Preferences > System to check GitHub for updates",
 			"INTERNET_OFFLINE",
 		)
-	_status(column)
+	_status(column, development_copy)
 	if state.STATE.error:
 		_paragraph(column, context, state.STATE.error, "ERROR")
-	if install.is_development_copy():
+	if development_copy:
 		_paragraph(column, context, "Git checkout: update it with git", "INFO")
 
 	prefs = preferences(context)
 	column.prop(prefs, "update_channel")
-	if preview.has_release_backup() and not state.STATE.installed:
+	if (
+		not development_copy
+		and preview.has_release_backup()
+		and not state.STATE.installed
+	):
 		column.operator(
 			operators.XXMI_TOOLBOX_OT_restore_release.bl_idname, icon="LOOP_BACK"
 		)
-	_changes(column, context, prefs)
+	_changes(column, context, prefs, development_copy)
 	row = column.row()
 	row.prop(prefs, "auto_check_update")
 	sub = row.row()
@@ -121,7 +134,8 @@ def draw_updater(layout: UILayout, context: Context) -> None:
 def draw_update_notice(layout: UILayout, context: Context) -> None:
 	current = state.STATE
 	if (
-		not state.update_available()
+		install.is_development_copy()
+		or not state.update_available()
 		or current.installed
 		or current.latest.tag == current.ignored
 	):
