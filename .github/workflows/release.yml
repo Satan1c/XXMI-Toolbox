@@ -2,7 +2,7 @@ name: Release
 
 on:
   push:
-    branches: [preview]
+    branches: [experimental]
     tags: ["v[0-9]+.[0-9]+.[0-9]+"]
 
 permissions:
@@ -30,7 +30,7 @@ jobs:
             exit 1
           fi
           version="$manifest"
-          if [[ "$GITHUB_REF" == refs/heads/preview ]]; then
+          if [[ "$GITHUB_REF" == refs/heads/experimental ]]; then
             base=$(git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' --exclude 'v*.*.*.*')
             if [[ ! "$base" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
               echo "::error::The preview base must be a stable version tag"
@@ -38,7 +38,7 @@ jobs:
             fi
             count=$(git rev-list --count "$base..$GITHUB_SHA")
             if [[ "$count" == 0 ]]; then
-              echo "::error::The preview branch needs at least one commit after $base"
+              echo "::error::The experimental branch needs at least one commit after $base"
               exit 1
             fi
             version="$manifest.$count"
@@ -118,7 +118,7 @@ jobs:
           gh release upload "$TAG" dist/*.zip --clobber
 
       - name: Publish preview release
-        if: github.ref == 'refs/heads/preview'
+        if: github.ref == 'refs/heads/experimental'
         env:
           GH_TOKEN: ${{ secrets.PREVIEW_RELEASE_TOKEN || github.token }}
         run: |
@@ -141,4 +141,4 @@ jobs:
             sed -e '1d' -e "s/{version}/$VERSION/g" .github/release-notes.md
           } > "$notes"
           gh release create "$TAG" dist/*.zip --target "$GITHUB_SHA" \
-            --prerelease --latest=false --title "XXMI Toolbox Preview $VERSION" --notes-file "$notes"
+            --prerelease --latest=false --title "XXMI Toolbox Experimental $VERSION" --notes-file "$notes"
