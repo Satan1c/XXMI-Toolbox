@@ -101,7 +101,7 @@ def _unpack(path: str, release: Release) -> None:
 	shutil.rmtree(_UNPACK, ignore_errors=True)
 
 
-def _swap(*, backup: str | None = None, replacement: str = _NEW) -> None:
+def swap(*, backup: str | None = None, replacement: str = _NEW) -> None:
 	# Renames first, so a folder that can't be moved (a file still open on Windows) leaves the add-on as it was.
 	previous = backup or _OLD
 	if backup is None:
@@ -146,7 +146,7 @@ def install(release: Release, *, backup: str | None = None) -> None:
 			_unpack(path, release)
 		except zipfile.BadZipFile as e:
 			raise ToolError(f"{asset_name(release.version)} is damaged") from e
-		_swap(backup=backup)
+		swap(backup=backup)
 		log.info("installed %s into %s", release.tag, ADDON_DIR)
 	finally:
 		shutil.rmtree(folder, ignore_errors=True)

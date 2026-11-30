@@ -3,8 +3,9 @@ import shutil
 
 from ..common.addon import ADDON_DIR
 from ..common.utils import ToolError
-from .install import _swap, install, is_development_copy, remove_leftovers
+from .install import install, is_development_copy, remove_leftovers, swap
 from .releases import Release
+from .version import installed_version
 
 _RELEASE = os.path.join(os.path.dirname(ADDON_DIR), ".xxmi_toolbox-release")
 
@@ -14,7 +15,10 @@ def has_release_backup() -> bool:
 
 
 def _backup_path() -> str | None:
-	return None if has_release_backup() else _RELEASE
+	# A preview must never become the release backup.
+	if has_release_backup() or len(installed_version()) == 4:
+		return None
+	return _RELEASE
 
 
 def install_published(release: Release) -> None:
@@ -32,7 +36,7 @@ def restore_release() -> None:
 
 	try:
 		remove_leftovers()
-		_swap(replacement=_RELEASE)
+		swap(replacement=_RELEASE)
 	except OSError as e:
 		raise ToolError(f"Could not restore the release: {e}") from e
 	finally:
