@@ -28,8 +28,12 @@ def package_version(manifest: str, preview: str = "") -> Version | None:
 
 
 def installed_version() -> Version:
+	# The manifest is the one version both builds ship;
+	# bl_info is checked against it when releasing.
 	try:
-		with open(os.path.join(ADDON_DIR, PREVIEW_VERSION_FILE), encoding="utf-8") as file:
+		with open(
+			os.path.join(ADDON_DIR, PREVIEW_VERSION_FILE), encoding="utf-8"
+		) as file:
 			preview = file.read()
 	except FileNotFoundError:
 		preview = ""
