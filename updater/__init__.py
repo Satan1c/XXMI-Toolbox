@@ -32,7 +32,7 @@ def register() -> None:
 	install.remove_leftovers()
 	try:
 		channel = preferences(bpy.context).update_channel
-	except KeyError:
+	except (KeyError, AttributeError):
 		channel = "MAIN"
 	state.load_state(channel)
 	if not bpy.app.background:

@@ -69,7 +69,7 @@ def register():
 def _detailed_log() -> bool:
 	try:
 		return preferences.preferences(bpy.context).detailed_log
-	except KeyError:
+	except (KeyError, AttributeError):
 		return False  # Loaded without an add-on entry, as the tests do.
 
 
