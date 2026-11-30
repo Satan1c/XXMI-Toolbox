@@ -117,6 +117,9 @@ commits after the closest reachable stable version tag. Keep the workflow files 
 tag creation with the default GitHub Actions token. If previewing changes to the workflows themselves, GitHub
 requires a token that can modify workflows. The publish step accepts one through `PREVIEW_RELEASE_TOKEN`.
 
+Release notes come from `CHANGELOG.md`: fill in the version's section before tagging a stable release (the workflow
+fails without it), and the `Unreleased` section for prereleases.
+
 ## Troubleshooting
 
 Errors show as a short message; the system console (Window > Toggle System Console on Windows, or the terminal Blender

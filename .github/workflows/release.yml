@@ -101,12 +101,16 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/')
         env:
           GH_TOKEN: ${{ github.token }}
-        # Release notes: the template, with what the release was created with (or nothing, to fill in later) under
-        # its Changes heading, unless the notes already have the template's Downloads section.
+        # Release notes: the template, with this version's CHANGELOG.md section under its Changes heading,
+        # unless the notes already have the template's Downloads section.
         run: |
           notes="$RUNNER_TEMP/notes.md"
           body=$(gh release view "$TAG" --json body --jq .body 2> /dev/null || true)
           if ! grep -q "^## Downloads" <<< "$body"; then
+            body=$(.github/scripts/changelog_section.sh "$VERSION") || {
+              echo "::error::Fill in the $VERSION section of CHANGELOG.md before tagging"
+              exit 1
+            }
             sed "s/{version}/$VERSION/g" .github/release-notes.md \
               | BODY="$body" awk '{ print } /^## Changes/ && !done { print ""; print ENVIRON["BODY"]; done = 1 }' > "$notes"
           fi
@@ -135,9 +139,12 @@ jobs:
             exit 0
           fi
           notes="$RUNNER_TEMP/preview-notes.md"
+          # Without Unreleased entries, fall back to commit subjects (minus version bumps).
+          changes=$(.github/scripts/changelog_section.sh Unreleased 2> /dev/null \
+            || git log --no-merges --format='- %s' "$PREVIEW_BASE..$GITHUB_SHA" \
+            | grep -Ev '^- ((Bump|Set) version|[0-9]+\.[0-9]+\.[0-9]+$)' || true)
           {
-            printf '## Changes\n\n'
-            git log --format='- %s' "$PREVIEW_BASE..$GITHUB_SHA"
+            printf '## Changes\n\n%s\n' "$changes"
             sed -e '1d' -e "s/{version}/$VERSION/g" .github/release-notes.md
           } > "$notes"
           gh release create "$TAG" dist/*.zip --target "$GITHUB_SHA" \
