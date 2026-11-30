@@ -58,42 +58,58 @@ def _validate_preview(manifest: str, archive: zipfile.ZipFile, inner: str) -> No
 			raise ToolError(f"This preview requires Blender {description} {match.group(1)}")
 
 
+def _read_manifest(archive: zipfile.ZipFile, inner: str, name: str) -> str:
+	try:
+		manifest = archive.read(f"{inner}blender_manifest.toml").decode("utf-8")
+		archive.getinfo(f"{inner}__init__.py")
+	except KeyError as e:
+		build = "extension" if IS_EXTENSION else "legacy add-on"
+		raise ToolError(f"{name} is not an XXMI Toolbox {build} ZIP") from e
+	return manifest
+
+
+def _read_preview(archive: zipfile.ZipFile, inner: str) -> str:
+	try:
+		return archive.read(f"{inner}{PREVIEW_VERSION_FILE}").decode("utf-8")
+	except KeyError:
+		return ""
+
+
+def _validate_release(
+	archive: zipfile.ZipFile, inner: str, name: str, release: Release
+) -> None:
+	manifest = _read_manifest(archive, inner, name)
+	version = package_version(manifest, _read_preview(archive, inner))
+	if version is None or not re.search(
+		r'^id\s*=\s*"xxmi_toolbox"\s*$', manifest, re.MULTILINE
+	):
+		raise ToolError(f"{name} does not have a valid XXMI Toolbox manifest")
+	if version != release.version:
+		raise ToolError(f"{name} does not hold {release.tag}")
+	if len(version) == 4:
+		_validate_preview(manifest, archive, inner)
+
+
+def _validate_member_paths(archive: zipfile.ZipFile, name: str) -> None:
+	for member in archive.namelist():
+		entry = PurePosixPath(member)
+		if (
+			entry.is_absolute()
+			or ".." in entry.parts
+			or "\\" in member
+			or ":" in member
+			or ".git" in (part.lower() for part in entry.parts)
+		):
+			raise ToolError(f"{name} contains an invalid archive path")
+
+
 def _unpack(path: str, release: Release) -> None:
 	# The extension zip holds the add-on's files, the legacy one its folder.
 	inner = "" if IS_EXTENSION else "xxmi_toolbox/"
 	name = os.path.basename(path)
 	with zipfile.ZipFile(path) as archive:
-		try:
-			manifest = archive.read(f"{inner}blender_manifest.toml").decode("utf-8")
-			archive.getinfo(f"{inner}__init__.py")
-		except KeyError as e:
-			build = "extension" if IS_EXTENSION else "legacy add-on"
-			raise ToolError(f"{name} is not an XXMI Toolbox {build} ZIP") from e
-
-		try:
-			preview = archive.read(f"{inner}{PREVIEW_VERSION_FILE}").decode("utf-8")
-		except KeyError:
-			preview = ""
-		version = package_version(manifest, preview)
-		if version is None or not re.search(
-			r'^id\s*=\s*"xxmi_toolbox"\s*$', manifest, re.MULTILINE
-		):
-			raise ToolError(f"{name} does not have a valid XXMI Toolbox manifest")
-		if version != release.version:
-			raise ToolError(f"{name} does not hold {release.tag}")
-		if len(version) == 4:
-			_validate_preview(manifest, archive, inner)
-
-		for member in archive.namelist():
-			entry = PurePosixPath(member)
-			if (
-				entry.is_absolute()
-				or ".." in entry.parts
-				or "\\" in member
-				or ":" in member
-				or ".git" in (part.lower() for part in entry.parts)
-			):
-				raise ToolError(f"{name} contains an invalid archive path")
+		_validate_release(archive, inner, name, release)
+		_validate_member_paths(archive, name)
 
 		remove_leftovers()
 		archive.extractall(_UNPACK)
