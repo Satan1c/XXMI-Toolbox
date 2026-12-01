@@ -32,7 +32,6 @@ paths_exclude_pattern = [
     "/.gitattributes",
     "/.github/",
     "/tests/",
-    "/experimental/",
     "/.idea/",
     "/ruff.toml",
     "/.ruff_cache/",

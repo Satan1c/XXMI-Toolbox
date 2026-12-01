@@ -57,9 +57,6 @@ def section_panel(
 
 def _make_panels(category: str, host_panel: str) -> list[type[Panel]]:
 	# One copy per host tab: a panel can only live in one sidebar category.
-	def poll(cls: type[Panel], context: Context) -> bool:
-		return hasattr(bpy.types, host_panel)
-
 	main_idname = _main_idname(host_panel)
 	panels = [
 		type(
@@ -73,7 +70,6 @@ def _make_panels(category: str, host_panel: str) -> list[type[Panel]]:
 				"bl_category": category,
 				"bl_order": 90,
 				"bl_options": {"DEFAULT_CLOSED"},
-				"poll": classmethod(poll),
 				"draw": lambda self, context: draw_update_notice(self.layout, context),
 			},
 		)
@@ -82,18 +78,47 @@ def _make_panels(category: str, host_panel: str) -> list[type[Panel]]:
 	return panels
 
 
-panels = [
-	panel
-	for category, host_panel in HOSTS
-	for panel in _make_panels(category, host_panel)
-]
+_panels_by_host = {
+	host: _make_panels(category, host)
+	for category, host in HOSTS
+}
+
+
+def add_section(host_panel: str, panel: type[Panel]) -> None:
+	_panels_by_host[host_panel].append(panel)
+
+
+def remove_section(host_panel: str, panel: type[Panel]) -> None:
+	_unregister_panels([panel])
+	_panels_by_host[host_panel].remove(panel)
+
+
+def _unregister_panels(panels: list[type[Panel]]):
+	for panel in reversed(panels):
+		if panel.is_registered:
+			bpy.utils.unregister_class(panel)
+
+
+def _sync_panels() -> float:
+	for host, panels in _panels_by_host.items():
+		if hasattr(bpy.types, host):
+			for panel in panels:
+				if not panel.is_registered:
+					bpy.utils.register_class(panel)
+		else:
+			_unregister_panels(panels)
+
+	return 1.0
 
 
 def register():
-	for panel in panels:
-		bpy.utils.register_class(panel)
+	_sync_panels()
+	# Hosts can load later at startup or be toggled in Preferences.
+	bpy.app.timers.register(_sync_panels, persistent=True)
 
 
 def unregister():
-	for panel in reversed(panels):
-		bpy.utils.unregister_class(panel)
+	if bpy.app.timers.is_registered(_sync_panels):
+		bpy.app.timers.unregister(_sync_panels)
+	for panels in reversed(_panels_by_host.values()):
+		_unregister_panels(panels)
