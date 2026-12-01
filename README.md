@@ -113,9 +113,10 @@ copy offline. Restart Blender after installing or restoring a build. The **Exper
 Blender’s add-on preferences and controls experimental toolbox panels.
 
 Pushes to the `experimental` branch publish prereleases tagged `v<add-on version>.<commit count>`. The count covers
-commits after the closest reachable stable version tag. Keep the workflow files in sync with `main` for automatic
-tag creation with the default GitHub Actions token. If previewing changes to the workflows themselves, GitHub
-requires a token that can modify workflows. The publish step accepts one through `PREVIEW_RELEASE_TOKEN`.
+commits after the closest reachable stable version tag. Each new preview removes the older previews and their tags.
+Keep the workflow files in sync with `main` for automatic tag creation with the default GitHub Actions token. If
+previewing changes to the workflows themselves, GitHub requires a token that can modify workflows. The publish step
+accepts one through `PREVIEW_RELEASE_TOKEN`.
 
 Release notes come from `CHANGELOG.md`: fill in the version's section before tagging a stable release (the workflow
 fails without it), and the `Unreleased` section for prereleases.

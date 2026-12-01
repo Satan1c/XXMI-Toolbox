@@ -149,3 +149,15 @@ jobs:
           } > "$notes"
           gh release create "$TAG" dist/*.zip --target "$GITHUB_SHA" \
             --prerelease --latest=false --title "XXMI Toolbox Experimental $VERSION" --notes-file "$notes"
+
+      - name: Remove older preview releases
+        if: github.ref == 'refs/heads/experimental'
+        env:
+          GH_TOKEN: ${{ secrets.PREVIEW_RELEASE_TOKEN || github.token }}
+        run: |
+          # Previews share the Unreleased notes, so only the one just published is kept.
+          gh release list --limit 100 --json tagName,isPrerelease \
+            | jq -r --arg keep "$TAG" '.[] | select(.isPrerelease and .tagName != $keep and (.tagName | test("^v[0-9]+\\.[0-9]+\\.[0-9]+\\.[0-9]+$"))) | .tagName' \
+            | while read -r tag; do
+              gh release delete "$tag" --cleanup-tag --yes
+            done
