@@ -3,8 +3,8 @@ from bpy.types import Mesh, Object
 from mathutils.kdtree import KDTree
 
 from ..common.utils import positions
+from .blend_layout import DX11_MAX_INFLUENCES, max_influences  # noqa: F401
 
-DX11_MAX_INFLUENCES = 4
 # Vertex index, group index and weight of every assignment.
 Weights = tuple[np.ndarray, np.ndarray, np.ndarray]
 
@@ -99,7 +99,10 @@ def _normalize_weights(
 		obj.vertex_groups[group].add(indices, value, "REPLACE")
 
 
-def limit_and_normalize(obj: Object, limit: int = DX11_MAX_INFLUENCES) -> None:
+def limit_and_normalize(obj: Object, limit: int | None = None) -> None:
+	"""Keeps the strongest `limit` weights per vertex, by default what the object's dump layout holds."""
+	if limit is None:
+		limit = max_influences(obj)
 	# Model Swap uses explicit lists, so weight cleanup must ignore selection and paint masks.
 	verts, groups, weights = read_weights(obj.data)
 	positive = weights > 0

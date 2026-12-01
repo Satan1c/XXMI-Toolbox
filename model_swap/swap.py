@@ -7,6 +7,7 @@ from ..common.transfer import joined_source, transfer, transfer_uvs
 from ..common.utils import ToolError, rename_all
 from ..common.uvs import read_uvs, rebuild_uvs
 from ..vertex_groups import cleanup, remap
+from ..vertex_groups.blend_layout import DX11_MAX_INFLUENCES, layout_influences
 from ..vertex_groups.ids import sort_vertex_groups
 from ..vertex_groups.weights import (
 	is_weighted,
@@ -139,11 +140,11 @@ def swap_colors(
 		transfer(source, target, "COLOR_VERTEX", vert_mapping="POLYINTERP_NEAREST")
 
 
-def _cleanup_weights(target: Object) -> None:
+def _cleanup_weights(target: Object, limit: int | None) -> None:
 	cleanup.remove_unused(target)
 	# Merge before limiting: a bone split across "3" and "3.001" could otherwise lose both halves.
 	cleanup.merge(target, lambda key: True)
-	limit_and_normalize(target)
+	limit_and_normalize(target, limit)
 	cleanup.remove_unused(target)
 	cleanup.fill_gaps(target)
 	sort_vertex_groups(target)
@@ -173,13 +174,19 @@ def _remap_weighted(
 
 
 def _swap_weights(
-	target: Object, joined: Object, remapped: list[Object], messages: list[str]
+	target: Object,
+	joined: Object,
+	remapped: list[Object],
+	limit: int | None,
+	messages: list[str],
 ) -> None:
 	if target not in remapped:
 		log.debug("%s: weights copied from the nearest source surface", target.name)
 		target.vertex_groups.clear()
 		transfer(joined, target, "VGROUP_WEIGHTS", vert_mapping="POLYINTERP_NEAREST")
-	_cleanup_weights(target)
+	_cleanup_weights(target, limit)
+	if limit not in (None, DX11_MAX_INFLUENCES):
+		messages.append(f"{target.name}: limited to {limit} influences per vertex")
 	unweighted = unweighted_vertex_count(target)
 	if unweighted:
 		messages.append(
@@ -221,6 +228,10 @@ def model_swap(
 				context, targets, sources, joined, remap_choose, messages
 			)
 
+		# A custom target has no dump layout of its own, so it takes the width of the dump it replaces.
+		limits = {
+			t: layout_influences(t) or layout_influences(sources[0]) for t in targets
+		}
 		in_dump = {layer.name for layer in joined.data.uv_layers}
 		fills = UVFills(sources[0], targets)
 		filled = {}
@@ -239,7 +250,7 @@ def model_swap(
 				if colors:
 					swap_colors(joined, target, color_corner_mapping)
 				if weights:
-					_swap_weights(target, joined, remapped, messages)
+					_swap_weights(target, joined, remapped, limits[target], messages)
 			except ToolError as e:
 				messages.append(f"ERROR: {e}")
 		transfer_uvs(joined, filled)
