@@ -144,7 +144,7 @@ def swap_colors(
 		transfer(source, target, "COLOR_VERTEX", vert_mapping="POLYINTERP_NEAREST")
 
 
-def _cleanup_weights(target: Object, limit: int | None) -> None:
+def _cleanup_weights(target: Object, limit: int) -> None:
 	cleanup.remove_unused(target)
 	# Merge before limiting: a bone split across "3" and "3.001" could otherwise lose both halves.
 	cleanup.merge(target, lambda key: True)
@@ -181,7 +181,7 @@ def _swap_weights(
 	target: Object,
 	joined: Object,
 	remapped: list[Object],
-	limit: int | None,
+	limit: int,
 	messages: list[str],
 ) -> None:
 	if target not in remapped:

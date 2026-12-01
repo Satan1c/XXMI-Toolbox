@@ -3,7 +3,7 @@ from bpy.types import Mesh, Object
 from mathutils.kdtree import KDTree
 
 from ..common.utils import positions
-from .blend_layout import DX11_MAX_INFLUENCES, max_influences  # noqa: F401
+from .blend_layout import max_influences
 
 # Vertex index, group index and weight of every assignment.
 Weights = tuple[np.ndarray, np.ndarray, np.ndarray]
