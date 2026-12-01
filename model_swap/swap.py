@@ -7,7 +7,11 @@ from ..common.transfer import joined_source, transfer, transfer_uvs
 from ..common.utils import ToolError, rename_all
 from ..common.uvs import read_uvs, rebuild_uvs
 from ..vertex_groups import cleanup, remap
-from ..vertex_groups.blend_layout import DX11_MAX_INFLUENCES, layout_influences
+from ..vertex_groups.blend_layout import (
+	DX11_MAX_INFLUENCES,
+	layout_influences,
+	max_influences,
+)
 from ..vertex_groups.ids import sort_vertex_groups
 from ..vertex_groups.weights import (
 	is_weighted,
@@ -228,10 +232,10 @@ def model_swap(
 				context, targets, sources, joined, remap_choose, messages
 			)
 
-		# A custom target has no dump layout of its own, so it takes the width of the dump it replaces.
-		limits = {
-			t: layout_influences(t) or layout_influences(sources[0]) for t in targets
-		}
+		# A custom target has no dump layout of its own,
+		# so it takes the narrowest width among the dumps it replaces.
+		source_limit = min(map(max_influences, sources), default=DX11_MAX_INFLUENCES)
+		limits = {t: layout_influences(t) or source_limit for t in targets}
 		in_dump = {layer.name for layer in joined.data.uv_layers}
 		fills = UVFills(sources[0], targets)
 		filled = {}
