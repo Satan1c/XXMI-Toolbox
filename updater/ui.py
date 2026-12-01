@@ -1,5 +1,7 @@
 import time
+from collections.abc import Callable
 
+import blf
 from bpy.types import Context, UILayout
 
 from ..preferences import XXMI_TOOLBOX_Preferences, preferences
@@ -47,17 +49,47 @@ def _status(layout: UILayout, development_copy: bool) -> None:
 	row.operator(check, text="", icon="FILE_REFRESH")
 
 
-def _text_width(context: Context) -> int:
-	"""About how many characters fit across the panel: labels don't wrap by themselves."""
+# In UI units (20 px at scale 1): region and label padding, each box level, an icon.
+_BASE_MARGIN = 2
+_BOX_MARGIN = 1.2
+_ICON_MARGIN = 1.4
+_UNIT = 20
+
+
+def _measure(context: Context) -> Callable[[str], float]:
+	prefs = context.preferences
+
+	try:
+		points = prefs.ui_styles[0].widget.points
+	except (AttributeError, IndexError):
+		points = 11
+
+	blf.size(0, points * prefs.system.ui_scale)
+
+	return lambda text: blf.dimensions(0, text)[0]
+
+
+def _wrapped_lines(
+	context: Context, lines: list[str], boxes: int, icon: bool = False
+) -> list[str]:
+	"""Labels don't wrap by themselves: break lines to the pixels left inside the boxes."""
+	scale = context.preferences.system.ui_scale
+
+	margin = _BASE_MARGIN + _BOX_MARGIN * boxes + (_ICON_MARGIN if icon else 0)
+
 	region = context.region
-	if region is None:
-		return 60
-	return max(24, int(region.width / (7 * context.preferences.view.ui_scale)) - 4)
+	width = region.width if region else 21 * _UNIT * scale
+
+	available = max(width - margin * _UNIT * scale, 5 * _UNIT * scale)
+
+	return wrapped(lines, available, _measure(context))
 
 
-def _paragraph(layout: UILayout, context: Context, text: str, icon: str) -> None:
+def _paragraph(
+	layout: UILayout, context: Context, text: str, icon: str, boxes: int
+) -> None:
 	column = layout.column(align=True)
-	for i, line in enumerate(wrapped([text], _text_width(context) - 3)):
+	for i, line in enumerate(_wrapped_lines(context, [text], boxes, icon=True)):
 		column.label(text=line.strip(), icon=icon if i == 0 else "BLANK1")
 
 
@@ -66,6 +98,7 @@ def _changes(
 	context: Context,
 	prefs: XXMI_TOOLBOX_Preferences,
 	development_copy: bool,
+	boxes: int,
 ) -> None:
 	release = state.STATE.stable
 	if release is None or len(release.version) != 3 or not release.changes:
@@ -87,11 +120,12 @@ def _changes(
 		return
 	column = box.column(align=True)
 	column.scale_y = 0.8
-	for line in wrapped(release.changes, _text_width(context)):
+	for line in _wrapped_lines(context, release.changes, boxes + 1):
 		column.label(text=line)
 
 
-def draw_updater(layout: UILayout, context: Context) -> None:
+def draw_updater(layout: UILayout, context: Context, boxes: int = 0) -> None:
+	"""Draw the updater status; `boxes` is how many boxes deep the caller draws it."""
 	column = layout.column()
 	development_copy = install.is_development_copy()
 	if not state.online_access():
@@ -100,12 +134,13 @@ def draw_updater(layout: UILayout, context: Context) -> None:
 			context,
 			"Turn on Allow Online Access in Preferences > System to check GitHub for updates",
 			"INTERNET_OFFLINE",
+			boxes,
 		)
 	_status(column, development_copy)
 	if state.STATE.error:
-		_paragraph(column, context, state.STATE.error, "ERROR")
+		_paragraph(column, context, state.STATE.error, "ERROR", boxes)
 	if development_copy:
-		_paragraph(column, context, "Git checkout: update it with git", "INFO")
+		_paragraph(column, context, "Git checkout: update it with git", "INFO", boxes)
 
 	prefs = preferences(context)
 	column.prop(prefs, "update_channel")
@@ -117,7 +152,7 @@ def draw_updater(layout: UILayout, context: Context) -> None:
 		column.operator(
 			operators.XXMI_TOOLBOX_OT_restore_release.bl_idname, icon="LOOP_BACK"
 		)
-	_changes(column, context, prefs, development_copy)
+	_changes(column, context, prefs, development_copy, boxes)
 	row = column.row()
 	row.prop(prefs, "auto_check_update")
 	sub = row.row()

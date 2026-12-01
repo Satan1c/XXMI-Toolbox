@@ -62,7 +62,7 @@ class XXMI_TOOLBOX_Preferences(AddonPreferences):
 	def draw(self, context: Context) -> None:
 		from .updater.ui import draw_updater
 
-		draw_updater(self.layout.box(), context)
+		draw_updater(self.layout.box(), context, boxes=1)
 		self.layout.prop(self, "show_experimental")
 		self.layout.prop(self, "detailed_log")
 		for draw in DRAW_EXTRAS:
