@@ -54,7 +54,7 @@ source meshes are used together as one.
 - **VGs**: for weighted targets, **Keep Weights** matches group weight patterns sampled from the nearest source surface.
   It matches shared groups across all target meshes so every piece gets the same name for the same bone.
   **Copy Weights** replaces the target weights with the source ones. Unweighted targets always get the source weights.
-  Then: remove unused → merge → limit to 4 influences and normalize (DX11) →
+  Then: remove unused → merge → limit to the dump layout's influences (4 unless the dump has a narrower blend layout) and normalize →
   remove unused → fill gaps → sort.
 - **Remap Vertex Groups** runs only the remap step.
 - **Copy Custom Properties** replaces the custom properties of every target with those of the source. Needs exactly one
