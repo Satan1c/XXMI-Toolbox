@@ -5,6 +5,7 @@ from tempfile import TemporaryDirectory
 
 import numpy as np
 
+from .blend import read_blend
 from .dumps import load_hash_entries, merged_offsets
 from .errors import SetupError
 from .hooks import hide_empty_parts
@@ -42,21 +43,7 @@ def _replacements(ini, hashes, sections):
 
 
 def _used_bones(ini, resource):
-	path, stride = resource_file(ini, resource)
-	if stride != 4 and (stride < 32 or stride % 4):
-		raise SetupError(
-			f"{path.name}: expected a uint32 rigid index or float weights and uint32 blend indices"
-		)
-	data = np.fromfile(path, np.uint8)
-	if len(data) % stride:
-		raise SetupError(f"{path.name}: size does not match its blend stride")
-	# Rigid components store one full-weight bone index per vertex.
-	if stride == 4:
-		return data.view("<u4")
-
-	rows = data.reshape(-1, stride)
-	weights = rows[:, :16].copy().view("<f4")
-	indices = rows[:, 16:32].copy().view("<u4")
+	weights, indices = read_blend(*resource_file(ini, resource))
 	return indices[weights > 0]
 
 

@@ -2,6 +2,8 @@ from pathlib import Path
 
 import numpy as np
 
+from .blend import read_blend
+from .errors import SetupError
 from .ini import IB, RUN, SK_DELTAS, VB, overrides, resource_file
 
 
@@ -62,34 +64,15 @@ def _vertex_slots(ini, comp):
 	return slots
 
 
-def _blend_weights_indices(blend_path, blend_stride):
-	"""Weights and bone indices per vertex; a rigid 4-byte blend is one full-weight index."""
-	raw = np.fromfile(blend_path, np.uint8)
-	n = len(raw) // blend_stride
-	rows = raw.reshape(n, blend_stride)
-
-	if blend_stride == 4:
-		w = np.zeros((n, 4), np.float32)
-		w[:, 0] = 1
-		i = np.zeros((n, 4), np.int64)
-		i[:, 0] = rows.copy().view(np.uint32)[:, 0]
-		return w, i
-
-	return (
-		rows[:, :16].copy().view(np.float32),
-		rows[:, 16:32].copy().view(np.uint32).astype(np.int64),
-	)
-
-
 def _borrow_order(ini, sec, first, count):
 	"""Return the vertex order with borrowers first, the vertex count and the borrower count."""
 	blend_res = ini.get(sec, "vb2")
 	blend_path, blend_stride = resource_file(ini, blend_res)
-	if blend_stride != 4 and blend_stride < 32:
-		raise _Unsupported(
-			f"its blend buffer has {blend_stride} bytes per vertex, no weights to read"
-		)
-	w, i = _blend_weights_indices(blend_path, blend_stride)
+	try:
+		w, i = read_blend(blend_path, blend_stride)
+	except SetupError as e:
+		raise _Unsupported(str(e)) from e
+
 	n = len(w)
 	borrows = ((w > 0) & ((i < first) | (i >= first + count))).any(1)
 	order = np.concatenate([np.flatnonzero(borrows), np.flatnonzero(~borrows)])

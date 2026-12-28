@@ -5,6 +5,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .blend import read_blend
 from .errors import SetupError
 
 # Bones reserved in the merged palette for a rigid component
@@ -176,14 +177,12 @@ def load_mod_bufs(position, blend, pos_stride, blend_stride):
 		.copy()
 		.view(np.float32)
 	)
-	b = np.fromfile(blend, np.uint8).reshape(-1, blend_stride)
-	w = b[:, :16].copy().view(np.float32)
-	i = b[:, 16:32].copy().view(np.uint32)
-	if len(p) != len(b):
+	w, i = read_blend(blend, blend_stride)
+	if len(p) != len(w):
 		raise SetupError(
-			f"vertex count mismatch: {position} has {len(p)}, {blend} has {len(b)}"
+			f"vertex count mismatch: {position} has {len(p)}, {blend} has {len(w)}"
 		)
-	return p, w.astype(np.float64), i.astype(np.int64)
+	return p, w.astype(np.float64), i
 
 
 def _well_formed(entries):
