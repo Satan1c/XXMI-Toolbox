@@ -146,6 +146,14 @@ def _require_work(merged, offset, hide, missing):
 		)
 
 
+def _merged_disabled_warning(hashes, consumers):
+	names = ", ".join(sorted(hashes[h][1]["component_name"] for h in consumers))
+	return (
+		f"WARNING: components using merged indices: {names}. "
+		"Enable MergedSkeleton, or use To Own and export again"
+	)
+
+
 def _report(ini_path, hashes, offset, merged, borrowed):
 	return [
 		*(["Enabled Offset"] if offset else []),
@@ -175,6 +183,7 @@ def setup_export(
 	Call after writing the INI and buffers.
 	Pass explicitly shifted component names in merged_components
 	when their weighted indices also fit the original palette.
+	Without merged, components using merged indices only add a WARNING line.
 	Return report lines. Validation errors raise SetupError.
 	"""
 	ini_path = Path(ini_path)
@@ -188,8 +197,12 @@ def setup_export(
 	table, missing = merged_offsets(folder, entries)
 	used = {h: _used_bones(ini, resource) for h, (_, resource) in replaced.items()}
 	consumers = _merged_consumers(hashes, replaced, table, used, merged_components)
-	merged = merged or bool(consumers)
 	_require_work(merged, offset, hide, missing)
+
+	warnings = []
+	if consumers and not merged:
+		warnings.append(_merged_disabled_warning(hashes, consumers))
+		consumers = set()
 
 	pending, borrowed = (
 		_prepare_merged(ini, entries, table, replaced, used, consumers)
@@ -212,8 +225,8 @@ def setup_export(
 	hide_empty_parts(ini, entries, replaced)
 
 	if ini.lines == original and not pending:
-		return [f"{ini_path.name} is already set up"]
+		return [f"{ini_path.name} is already set up", *warnings]
 	if not previous:
 		shutil.copy2(ini_path, str(ini_path) + ".offset-backup")
 	_write_export(ini_path, ini.lines, pending)
-	return _report(ini_path, hashes, offset, merged, borrowed)
+	return [*_report(ini_path, hashes, offset, merged, borrowed), *warnings]

@@ -18,9 +18,11 @@ Offset with optional MergedSkeleton. Load the chosen library bundle in ZZMI.
   Body from the Body and Shirt pieces.
 - **Set Up Exported Mod** runs after **Export Mod** and uses the XXMI Tools Dump and Output folders.
   **MergedSkeleton** gathers the original palettes of other components and skins shifted meshes against the
-  merged palette. The tool detects indices outside the component's original range and reads the tags added by
-  the shift tools. It moves borrowing vertices to the front and updates their vertex buffers, index buffers and
-  shape key delta indices together. The eye toggles hide original components while keeping their bones available.
+  merged palette. It moves borrowing vertices to the front and updates their vertex buffers, index buffers and
+  shape key delta indices together. With **MergedSkeleton** off, setup adds none of its lines and warns about
+  components that use merged indices, found by indices outside the component's original range or by the shift
+  tools' tags: enable **MergedSkeleton**, or use **To Own** and export again. The eye toggles hide original
+  components while keeping their bones available.
 - **Offset** scales the character after skinning. With **Manual Scale** off, setup uses the custom
   model's fitted scale when available and otherwise lets Delayed fit at runtime. Turn on **Manual Scale** to
   enter a value, or use the eyedropper to copy a positive, uniform scale from the active Blender object.
@@ -33,7 +35,8 @@ Call `zzmi.generator.setup_export(ini_path, dump_path, ...)` after the ZZZ expor
 The package uses Python and NumPy and can be imported without Blender or the Toolbox. Pass the exported
 component names with merged indices as `merged_components`, particularly when the used indices also fit the
 component's local palette. The call accepts `merged`, `offset`, `hide`, and optional Offset values `scale`,
-`vertical_offset`, and `hips`. It returns report lines and raises `SetupError` for unsupported exports.
+`vertical_offset`, and `hips`. It returns report lines, with a `WARNING` line when components use merged
+indices without `merged`, and raises `SetupError` for unsupported exports.
 `zzmi/mod_setup.py` adapts the existing Toolbox scene and export settings to this call.
 
 ## Layout

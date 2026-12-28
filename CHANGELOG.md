@@ -18,6 +18,7 @@
 - Disabling the add-on no longer fails when its panel timer was never registered.
 - ZZZ merged skeleton treats rigid components with a single bone index and no weights (e.g. eyebrows) as full-weight instead of failing with 'no weights to read'.
 - ZZZ merged skeleton reserves only the bones a rigid component uses (its highest bone index plus one) instead of 8.
+- Set Up Exported Mod no longer turns **MergedSkeleton** on by itself: with the toggle off it warns about components that use merged indices.
 - Set Up Exported Mod handles components with two bone influences per vertex (e.g. weapons and accessories) instead of failing on their blend buffer.
 
 ## 1.1.3
